@@ -53,3 +53,33 @@ test('unclassified business: FAQs are shown as awaiting business review and not 
   assert.match(chip.help, /Not used by your AI receptionist/)
   assert.match(read('../pages/settings/FaqsTab.jsx'), /not used by your AI receptionist until our team has completed your business review/)
 })
+
+// Multilingual FAQs: optional Telugu / Hindi QUESTION translations (answers stay canonical), explicit admin approval
+import { TRANSLATION_FIELDS, faqPayload, faqFormValues, translationChip } from './faqs.js'
+
+test('translated questions: optional, script-checked, length-checked; the answer is never translated', () => {
+  const base = { question: 'What are your consultation timings?', answer: 'Our consultation hours are 10 AM to 6 PM.' }
+  assert.deepEqual(validateFaq({ ...base, q_te: '', q_hi: '   ' }), {})
+  assert.deepEqual(validateFaq({ ...base, q_te: 'మీ క్లినిక్‌లో కన్సల్టేషన్ ఎప్పుడు ఉంటుంది?', q_hi: 'आपके क्लिनिक में परामर्श का समय क्या है?' }), {})
+  assert.match(validateFaq({ ...base, q_te: 'When can I consult?' })['questionTranslations.te'], /Telugu script/)
+  assert.match(validateFaq({ ...base, q_hi: 'మీ క్లినిక్ పని వేళలు ఏమిటి?' })['questionTranslations.hi'], /Hindi script/)
+  assert.match(validateFaq({ ...base, q_te: 'ఎలా' })['questionTranslations.te'], /at least 5/)
+  assert.deepEqual(TRANSLATION_FIELDS.map((f) => f.field), ['questionTranslations.te', 'questionTranslations.hi'])
+  const body = faqPayload({ ...base, category: '', q_te: '  మీ క్లినిక్‌లో కన్సల్టేషన్ ఎప్పుడు ఉంటుంది? ', q_hi: '' })
+  assert.deepEqual(body.questionTranslations, { te: 'మీ క్లినిక్‌లో కన్సల్టేషన్ ఎప్పుడు ఉంటుంది?', hi: '' }) // empty clears
+  assert.equal(body.answer, base.answer)
+  assert.deepEqual(faqFormValues({ ...base, category: 'general', questionTranslations: { hi: 'आपके क्लिनिक में परामर्श का समय क्या है?' } }),
+    { ...base, category: '', q_te: '', q_hi: 'आपके क्लिनिक में परामर्श का समय क्या है?' })
+})
+
+test('translation status wording never claims use before an administrator approval', () => {
+  assert.equal(translationChip({ questionTranslations: {} }), null)
+  assert.match(translationChip({ questionTranslations: { te: 'x' }, translationApprovalStatus: 'PENDING_APPROVAL' }).label, /awaiting approval/)
+  assert.match(translationChip({ questionTranslations: { te: 'x', hi: 'y' }, translationApprovalStatus: 'APPROVED', translationsUsedByAi: ['te', 'hi'] }).label, /Telugu & Hindi questions: in use/)
+  assert.match(translationChip({ questionTranslations: { te: 'x' }, translationApprovalStatus: 'APPROVED', translationsUsedByAi: [] }).label, /approved$/)
+  assert.match(translationChip({ questionTranslations: { te: 'x' }, translationApprovalStatus: 'REJECTED' }).label, /rejected/)
+  const tab = read('../pages/settings/FaqsTab.jsx')
+  assert.match(tab, /TRANSLATION_FIELDS\.map/)
+  assert.match(tab, /faqPayload\(form\)/)
+  assert.match(tab, /answer above stays exactly as written/)
+})

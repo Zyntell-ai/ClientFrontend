@@ -16,9 +16,12 @@ import { Pencil, Plus, Trash2, AlertTriangle, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { businessApi } from '../../api/index'
 import { Button, Input, Textarea, Toggle, Modal, Alert, EmptyState, Spinner, Badge } from '../../components/ui/index'
-import { FAQ_LIMITS, validateFaq, faqErrorFromResponse, faqStatusChip, faqIndexChip, CONFLICT_LABEL } from '../../utils/faqs'
+import {
+  FAQ_LIMITS, validateFaq, faqErrorFromResponse, faqStatusChip, faqIndexChip, CONFLICT_LABEL,
+  TRANSLATION_FIELDS, faqPayload, faqFormValues, translationChip,
+} from '../../utils/faqs'
 
-const EMPTY = { question: '', answer: '', category: '' }
+const EMPTY = faqFormValues(null)
 
 /** Add / edit form (shared) */
 function FaqForm({ initial, limits, onSubmit, saving, serverErrors }) {
@@ -29,7 +32,7 @@ function FaqForm({ initial, limits, onSubmit, saving, serverErrors }) {
   const submit = () => {
     setTouched(true)
     if (Object.keys(validateFaq(form, limits)).length) return
-    onSubmit({ question: form.question, answer: form.answer, category: form.category })
+    onSubmit(faqPayload(form))
   }
   return (
     <div className="space-y-3">
@@ -38,6 +41,13 @@ function FaqForm({ initial, limits, onSubmit, saving, serverErrors }) {
       <Textarea label="Answer *" placeholder="e.g., We are open Mon–Sat, 9 AM–7 PM." value={form.answer} onChange={set('answer')} rows={5} maxLength={limits.answerMax + 100} error={errors.answer} />
       <p className="text-[11px] text-slate-400 -mt-2 text-right">{form.answer.trim().length}/{limits.answerMax}</p>
       <Input label="Category (optional)" placeholder="e.g., Pricing, Hours, Services" value={form.category} onChange={set('category')} maxLength={limits.categoryMax + 10} error={errors.category} />
+      <div className="rounded-lg border border-violet-100 bg-violet-50/40 p-3 space-y-2">
+        <p className="text-xs font-semibold text-[#1E1B4B]">Same question in Telugu and Hindi (optional)</p>
+        <p className="text-[11px] text-slate-500">Helps your AI receptionist recognise this question when callers ask it in Telugu or Hindi. Your answer above stays exactly as written — the AI explains it in the caller's language. Translated questions are used only after a Zyntell administrator approves them; changing one sends it for approval again.</p>
+        {TRANSLATION_FIELDS.map(({ key, field, label, placeholder }) => (
+          <Input key={key} label={`${label} (optional)`} placeholder={placeholder} value={form[`q_${key}`]} onChange={set(`q_${key}`)} maxLength={limits.questionMax + 50} error={errors[field]} />
+        ))}
+      </div>
       <Button className="w-full" loading={saving} onClick={submit}>Save FAQ</Button>
     </div>
   )
@@ -46,6 +56,7 @@ function FaqForm({ initial, limits, onSubmit, saving, serverErrors }) {
 function FaqCard({ faq, onEdit, onToggle, onDelete, busy }) {
   const chip = faqStatusChip(faq)
   const indexChip = faqIndexChip(faq)
+  const tChip = translationChip(faq)
   return (
     <div className="glass-card p-4">
       <div className="flex items-start justify-between gap-3">
@@ -53,14 +64,20 @@ function FaqCard({ faq, onEdit, onToggle, onDelete, busy }) {
           <p className="text-sm font-semibold text-[#1E1B4B] flex items-start gap-2 break-words">
             <span className="text-violet-600 text-base font-bold">Q</span>{faq.question}
           </p>
+          {Object.entries(faq.questionTranslations || {}).map(([k, v]) => (
+            <p key={k} className="text-xs text-slate-600 mt-1 pl-5 break-words"><span className="text-[10px] uppercase text-violet-500 mr-1">{k === 'te' ? 'Telugu' : 'Hindi'}</span>{v}</p>
+          ))}
           <p className="text-xs text-slate-500 mt-2 pl-5 leading-relaxed whitespace-pre-line break-words">{faq.answer}</p>
           <div className="flex flex-wrap items-center gap-1.5 mt-2 pl-5">
             <Badge color={chip.color}>{chip.label}</Badge>
             {indexChip && <Badge color={indexChip.color}>{indexChip.label}</Badge>}
+            {tChip && <Badge color={tChip.color}>{tChip.label}</Badge>}
             {faq.category && <span className="text-[10px] bg-violet-50 text-violet-600 border border-violet-100 px-2 py-0.5 rounded">{faq.category}</span>}
           </div>
           <p className="text-[11px] text-slate-400 mt-1 pl-5">{chip.help}</p>
           {faq.rejectionReason && <p className="text-[11px] text-red-500 mt-1 pl-5">Reason: {faq.rejectionReason}</p>}
+          {tChip && <p className="text-[11px] text-slate-400 mt-1 pl-5">{tChip.help}</p>}
+          {faq.translationRejectionReason && <p className="text-[11px] text-red-500 mt-1 pl-5">Translation reason: {faq.translationRejectionReason}</p>}
           {faq.conflicts?.length > 0 && (
             <div className="mt-2 ml-5 rounded-lg border border-amber-200 bg-amber-50 p-2 space-y-0.5">
               {faq.conflicts.map((c, i) => (
@@ -171,7 +188,7 @@ export default function FaqsTab() {
       <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title={editing && editing !== 'new' ? 'Edit FAQ' : 'Add FAQ'}>
         {editing && (
           <FaqForm key={editing === 'new' ? 'new' : editing.id} limits={limits} saving={save.isPending} serverErrors={serverErrors}
-            initial={editing === 'new' ? EMPTY : { question: editing.question, answer: editing.answer, category: editing.category === 'general' ? '' : editing.category || '' }}
+            initial={editing === 'new' ? EMPTY : faqFormValues(editing)}
             onSubmit={(body) => { setServerErrors({}); save.mutate(body) }} />
         )}
         {editing && editing !== 'new' && data?.approvalRequired && editing.approvalStatus === 'APPROVED' && (

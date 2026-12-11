@@ -15,8 +15,54 @@ const clean = (v, keepLines = false) => {
   return (keepLines ? s.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n') : s.replace(/\s+/g, ' ')).trim()
 }
 
+/**
+ * Optional translated QUESTIONS (the answer is never translated — it stays exactly as the owner wrote it). Each must be
+ * in its own script; the backend validates the same rules and stays authoritative. A translation is used by the AI only
+ * after a Zyntell administrator approves exactly that version.
+ */
+export const TRANSLATION_FIELDS = Object.freeze([
+  { key: 'te', field: 'questionTranslations.te', label: 'Telugu question', script: /[\u0C00-\u0C7F]/, placeholder: 'ఉదా: మీ క్లినిక్‌లో కన్సల్టేషన్ ఎప్పుడు ఉంటుంది?' },
+  { key: 'hi', field: 'questionTranslations.hi', label: 'Hindi question', script: /[\u0900-\u097F]/, placeholder: 'उदा: आपके क्लिनिक में परामर्श का समय क्या है?' },
+])
+
+/** Form → API body. Both translation keys are always sent: an empty one clears that translation. */
+export function faqPayload(form = {}) {
+  return {
+    question: form.question,
+    answer: form.answer,
+    category: form.category,
+    questionTranslations: Object.fromEntries(TRANSLATION_FIELDS.map(({ key }) => [key, clean(form[`q_${key}`])])),
+  }
+}
+
+/** API FAQ → form values (translations flattened to q_te / q_hi) */
+export function faqFormValues(faq) {
+  if (!faq) return { question: '', answer: '', category: '', q_te: '', q_hi: '' }
+  return {
+    question: faq.question || '',
+    answer: faq.answer || '',
+    category: faq.category === 'general' ? '' : faq.category || '',
+    q_te: faq.questionTranslations?.te || '',
+    q_hi: faq.questionTranslations?.hi || '',
+  }
+}
+
+/** Status of the translated questions (null when the FAQ has none) */
+export function translationChip(faq) {
+  const langs = Object.keys(faq?.questionTranslations || {})
+  if (!langs.length) return null
+  const names = langs.map((k) => (k === 'te' ? 'Telugu' : k === 'hi' ? 'Hindi' : k)).join(' & ')
+  if (faq.translationApprovalStatus === 'APPROVED') {
+    return faq.translationsUsedByAi?.length
+      ? { label: `${names} questions: in use`, color: 'green', help: 'Approved by an administrator — callers asking in these languages are matched to this FAQ.' }
+      : { label: `${names} questions: approved`, color: 'slate', help: 'Approved, but used only while this FAQ itself is in use.' }
+  }
+  if (faq.translationApprovalStatus === 'REJECTED') return { label: `${names} questions: rejected`, color: 'red', help: 'Not used. Edit the translation to submit it again.' }
+  return { label: `${names} questions: awaiting approval`, color: 'amber', help: 'Translated questions are used only after a Zyntell administrator approves them.' }
+}
+
 /** @returns {Record<string,string>} field → message (empty object when valid) */
-export function validateFaq({ question, answer, category } = {}, limits = FAQ_LIMITS) {
+export function validateFaq({ question, answer, category, ...rest } = {}, limits = FAQ_LIMITS) {
   const errors = {}
   const q = clean(question)
   const a = clean(answer, true)
@@ -28,6 +74,13 @@ export function validateFaq({ question, answer, category } = {}, limits = FAQ_LI
   else if (a.length < limits.answerMin) errors.answer = `Answer must be at least ${limits.answerMin} characters.`
   else if (a.length > limits.answerMax) errors.answer = `Answer must be at most ${limits.answerMax} characters.`
   if (c.length > limits.categoryMax) errors.category = `Category must be at most ${limits.categoryMax} characters.`
+  for (const { key, field, label, script } of TRANSLATION_FIELDS) {
+    const t = clean(rest[`q_${key}`])
+    if (!t) continue // optional
+    if (t.length < limits.questionMin) errors[field] = `${label} must be at least ${limits.questionMin} characters.`
+    else if (t.length > limits.questionMax) errors[field] = `${label} must be at most ${limits.questionMax} characters.`
+    else if (!script.test(t)) errors[field] = `${label} must be written in ${label.split(' ')[0]} script.`
+  }
   return errors
 }
 
