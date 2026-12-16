@@ -3,7 +3,7 @@
  * @module      Bookings
  * @project     ClientFrontend
  * @layer       Page
- * @description Lists all business bookings with a dual-view (Time River / List), status filters, and a detail modal supporting OTP contact unlock and status transitions.
+ * @description Lists all business bookings with a dual-view (Time River / List), status filters, and a detail modal with status transitions.
  *
  * @updated     2026-05-29
  * @version     1.0.0
@@ -13,7 +13,7 @@
  *   - @tanstack/react-query (useQuery, useMutation, useQueryClient)
  *   - bookingsApi
  *   - DashboardLayout
- *   - UI components: Button, Badge, Modal, Input, Select, Tabs, EmptyState, Spinner, Avatar, Alert
+ *   - UI components: Button, Badge, Modal, Select, Tabs, EmptyState, Spinner, Avatar
  *   - TimeRiver component
  *   - utils: fmt, BOOKING_STATUS_COLORS, toDate
  *   - lucide-react icons
@@ -23,7 +23,6 @@
  * @sideEffects
  *   - GET /api/bookings — fetches bookings list (polled every 30 s)
  *   - PATCH /api/bookings/:id/status — updates booking status
- *   - POST /api/bookings/:id/verify-otp — verifies OTP to unlock customer contact
  */
 
 /*
@@ -47,10 +46,10 @@ import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { bookingsApi } from '../../api/index'
 import DashboardLayout from '../../components/layout/DashboardLayout'
-import { Button, Badge, Modal, Input, Select, Tabs, EmptyState, Spinner, Avatar, Alert } from '../../components/ui/index'
+import { Button, Badge, Modal, Select, Tabs, EmptyState, Spinner, Avatar } from '../../components/ui/index'
 import TimeRiver from '../../components/ui/TimeRiver'
 import { fmt, BOOKING_STATUS_COLORS, toDate, displayBookingStatus } from '../../utils/index'
-import { Calendar, CheckCircle2, XCircle, KeyRound, List, Waves } from 'lucide-react'
+import { Calendar, CheckCircle2, XCircle, List, Waves } from 'lucide-react'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 
@@ -96,14 +95,13 @@ function statusStyle(status) {
 
 /**
  * @function    BookingDetailModal
- * @purpose     Modal that displays full booking details, the OTP check-in (every plan) and status-change actions (confirm, complete, cancel)
+ * @purpose     Modal that displays full booking details and status-change actions (confirm, complete, cancel). The
+ *              appointment check-in code is retired: no check-in code is entered or shown.
  * @param  {{ booking: object, open: boolean, onClose: Function }} props
  * @returns {JSX.Element|null}
  */
 function BookingDetailModal({ booking, open, onClose }) {
   const qc = useQueryClient()
-  // [STATE]: OTP the customer tells the business at check-in
-  const [otp, setOtp]           = useState('')
   // [STATE]: Optional cancellation reason captured via browser prompt
   const [cancelReason, setReason] = useState('')
 
@@ -113,20 +111,11 @@ function BookingDetailModal({ booking, open, onClose }) {
     onSuccess: () => { toast.success('Booking updated'); qc.invalidateQueries(['bookings']); onClose() },
     onError:   e => toast.error(e.response?.data?.error || 'Update failed'),
   })
-  // [API CALL]: POST the OTP — check-in confirms the booking (verified server-side for this business only)
-  const otpMutation = useMutation({
-    mutationFn: ({ id, otp }) => bookingsApi.verifyOtp(id, { otp }),
-    onSuccess: () => { toast.success('Customer checked in'); setOtp(''); qc.invalidateQueries(['bookings']); onClose() },
-    // Show the backend's reason (invalid / expired / already used / too many attempts) — not always "Invalid OTP"
-    onError:   e => toast.error(e.response?.data?.error || 'Could not verify the OTP. Please try again.'),
-  })
 
   // [GUARD]: Render nothing if no booking is selected
   if (!booking) return null
   const status = displayBookingStatus(booking.status)
   const ss = statusStyle(status)
-  // [BUSINESS RULE]: OTP check-in for active bookings whose code has not been used yet (every plan)
-  const canCheckIn = !booking.otpUsed && ['PENDING', 'CONFIRMED'].includes(status)
 
   return (
     <Modal open={open} onClose={onClose} title="Booking Details" size="lg">
@@ -161,20 +150,9 @@ function BookingDetailModal({ booking, open, onClose }) {
           )}
         </div>
 
-        {/* OTP check-in — available on every plan */}
-        {canCheckIn && (
-          <>
-            <Alert type="info">When the customer arrives, enter the 4-digit check-in OTP they show you</Alert>
-            <div className="flex gap-2">
-              <Input placeholder="4-digit OTP" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} maxLength={4} inputMode="numeric" className="flex-1" />
-              <Button onClick={() => otpMutation.mutate({ id: booking.id, otp })} loading={otpMutation.isPending} disabled={otp.length !== 4}>
-                <KeyRound className="w-4 h-4" /> Check in
-              </Button>
-            </div>
-          </>
-        )}
+        {/* Historical record only: bookings checked in before check-in codes were retired */}
         {booking.otpUsed && (
-          <p className="text-xs" style={{ color: 'var(--mp-text)', opacity: 0.6 }}>✓ Checked in with OTP</p>
+          <p className="text-xs" style={{ color: 'var(--mp-text)', opacity: 0.6 }}>✓ Checked in (before check-in codes were retired)</p>
         )}
 
         {/* Action buttons */}

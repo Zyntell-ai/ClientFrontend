@@ -1,5 +1,6 @@
 // Run: npm test  (Node's built-in test runner — no extra dependencies)
-// Phase 1: OTP check-in on every plan, full customer phone, legacy statuses shown as CONFIRMED, no alternative check-in.
+// Full customer phone, legacy statuses shown as CONFIRMED, no alternative check-in. The appointment check-in OTP is
+// RETIRED (2026-12): the dashboard neither asks for nor shows a check-in code.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -13,13 +14,13 @@ test('legacy EN_ROUTE / ARRIVED are displayed as CONFIRMED; other statuses uncha
   for (const s of ['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']) assert.equal(displayBookingStatus(s), s)
 })
 
-test('bookings page: OTP check-in is not plan-gated, the phone is never masked, statuses go through the mapping', () => {
+test('bookings page: no OTP check-in, the phone is never masked, statuses go through the mapping', () => {
   const page = read('../pages/bookings/BookingsPage.jsx')
   assert.doesNotMatch(page, /FeatureGate|showupVerification/)
   assert.doesNotMatch(page, /contactUnlocked|•••/)
   assert.match(page, /\['Phone', +booking\.customerPhone \|\| '—'\]/)
-  assert.match(page, /bookingsApi\.verifyOtp\(id, \{ otp \}\)/)
-  assert.match(page, /const canCheckIn = !booking\.otpUsed && \['PENDING', 'CONFIRMED'\]\.includes\(status\)/)
+  assert.doesNotMatch(page, /verifyOtp|canCheckIn|4-digit OTP|check-in OTP/)
+  assert.doesNotMatch(page, /otpCode/) // a stored historical code is never displayed
   assert.match(page, /statusStyle\(displayBookingStatus\(b\.status\)\)/)
 })
 
@@ -31,13 +32,13 @@ test('calendar and dashboard map legacy statuses', () => {
 test('no alternative attendance API: mark-attended is gone', () => {
   const api = read('../api/bookings.api.js')
   assert.doesNotMatch(api, /markAttended|mark-attended/)
-  assert.match(api, /verifyOtp: \(id, d\) => apiClient\.post\(`\/api\/bookings\/\$\{id\}\/verify-otp`, d\)/)
+  assert.doesNotMatch(api, /verifyOtp|verify-otp/) // the retired check-in OTP API is not called
 })
 
 test('no copy promises a new appointment commission or a GPS check-in', () => {
   assert.doesNotMatch(read('../pages/commissions/CommissionsPage.jsx'), /charges 10%/)
   assert.doesNotMatch(read('../components/location/LocationEditor.jsx'), /verify customer check-ins/)
-  assert.match(read('../pages/billing/BillingPage.jsx'), /showupVerification: +'OTP Check-in'/)
+  assert.doesNotMatch(read('../pages/billing/BillingPage.jsx'), /'OTP Check-in'/) // retired: not advertised as a plan feature
 })
 
 test('analytics: the completion metric is not labelled as a show-up / attendance rate', () => {

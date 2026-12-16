@@ -69,7 +69,7 @@ const FEATURE_LABELS = {
   missedCallToWhatsApp: 'Missed Call → WhatsApp',
   aiVoiceAgent:         'AI Voice Call Agent',
   leadQualification:    'Lead Qualification',
-  showupVerification:   'OTP Check-in',
+  // showupVerification (appointment check-in OTP) is retired — no longer listed as a plan feature
   analyticsDashboard:   'Analytics Dashboard',
   multilingualSupport:  'Telugu + Hindi + English',
   leadAuctionAccess:    'Lead Auction Access',

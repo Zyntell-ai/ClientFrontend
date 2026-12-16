@@ -3,7 +3,8 @@
  * @module      Bookings API
  * @project     ClientFrontend
  * @layer       API
- * @description API functions for booking management — listing, calendar view, slot availability, status updates and OTP check-in.
+ * @description API functions for booking management — listing, calendar view, slot availability and status updates
+ *              (the appointment check-in OTP is retired).
  *
  * @updated     2026-05-29
  * @version     1.0.0
@@ -14,7 +15,6 @@
  * @sideEffects
  *   - HTTP GET requests to /api/bookings, /api/bookings/view/calendar, /api/bookings/slots, /api/bookings/:id
  *   - HTTP PUT request to /api/bookings/:id/status
- *   - HTTP POST request to /api/bookings/:id/verify-otp (OTP check-in)
  */
 
 // ─────────────────────────────────────────
@@ -82,15 +82,6 @@ export const bookingsApi = {
   // [API CALL]: Mutate booking status
   updateStatus: (id, d) => apiClient.put(`/api/bookings/${id}/status`, d),
 
-  /**
-   * @function    verifyOtp
-   * @purpose     OTP check-in: verify the code the customer tells the business (confirms the booking)
-   * @param  {string} id - Booking document ID
-   * @param  {object} d - OTP payload (otp)
-   * @returns {Promise<AxiosResponse>} API response
-   */
-  // [API CALL]: Verify customer OTP for booking
-  verifyOtp: (id, d) => apiClient.post(`/api/bookings/${id}/verify-otp`, d),
 
 }
 
