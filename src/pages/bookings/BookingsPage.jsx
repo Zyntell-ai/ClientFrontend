@@ -51,6 +51,7 @@ import TimeRiver from '../../components/ui/TimeRiver'
 import { fmt, BOOKING_STATUS_COLORS, toDate, displayBookingStatus } from '../../utils/index'
 import { Calendar, CheckCircle2, XCircle, List, Waves } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { bookingNotificationRows, voiceDecisionHint, rescheduleRows } from '../../utils/bookingLifecycle'
 import clsx from 'clsx'
 
 // ─────────────────────────────────────────
@@ -149,6 +150,40 @@ function BookingDetailModal({ booking, open, onClose }) {
             <p className="text-xs" style={{ color: 'var(--mp-text)', opacity: 0.5 }}>Reason: {booking.cancelReason}</p>
           )}
         </div>
+
+        {/* Phone bookings always wait for the business: what Confirm / Cancel will tell the customer */}
+        {voiceDecisionHint(booking) && (
+          <p className="text-xs" style={{ color: 'var(--mp-text)', opacity: 0.75 }}>{voiceDecisionHint(booking)}</p>
+        )}
+
+        {/* The customer's WhatsApp messages about this booking ("sent to WhatsApp" is not proof of delivery) */}
+        {bookingNotificationRows(booking).length > 0 && (
+          <div className="mp-card p-3">
+            <p className="mp-label mb-2">Customer WhatsApp messages</p>
+            <ul className="space-y-1">
+              {bookingNotificationRows(booking).map((n) => (
+                <li key={n.type} className="flex justify-between gap-3 text-xs" style={{ color: 'var(--mp-text)' }}>
+                  <span>{n.label}</span><span style={{ opacity: 0.65 }}>{n.statusText}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Moved by the customer (same booking — its history is kept) */}
+        {rescheduleRows(booking).length > 0 && (
+          <div className="mp-card p-3">
+            <p className="mp-label mb-2">Rescheduled</p>
+            <ul className="space-y-1">
+              {rescheduleRows(booking).map((r, i) => (
+                <li key={i} className="text-xs" style={{ color: 'var(--mp-text)' }}>
+                  {fmt.datetime(r.from)} → {fmt.datetime(r.to)}
+                  <span style={{ opacity: 0.6 }}> · {r.channel === 'voice' ? 'by phone' : (r.channel || '—')}, {fmt.datetime(r.at)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Historical record only: bookings checked in before check-in codes were retired */}
         {booking.otpUsed && (

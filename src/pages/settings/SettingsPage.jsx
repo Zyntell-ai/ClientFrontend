@@ -180,7 +180,7 @@ function BotConfigTab({ settings, onSave, saving }) {
         </div>
         <div className="mt-4 space-y-3">
           <Toggle label="Allow cancellations"   description="Customers can cancel bookings via bot"                  checked={form.allowCancellation}   onChange={v => set('allowCancellation',   v)} />
-          <Toggle label="Auto-confirm bookings" description="Skip manual confirmation — all bookings auto-confirmed" checked={form.autoConfirmBookings} onChange={v => set('autoConfirmBookings', v)} />
+          <Toggle label="Auto-confirm bookings" description="Skip manual confirmation for WhatsApp bookings. Bookings made by phone with your AI receptionist always wait for you to confirm them in Bookings." checked={form.autoConfirmBookings} onChange={v => set('autoConfirmBookings', v)} />
         </div>
       </Card>
 
