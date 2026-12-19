@@ -20,7 +20,10 @@ test('duration: only a reported value is shown — unknown is "—", never 0', (
 })
 
 test('outcomes, short call reference, presets and the virtual number label', () => {
-  assert.deepEqual(Object.keys(CALL_OUTCOME_META), ['BOOKED', 'ANSWERED', 'MISSED', 'IN_PROGRESS', 'UNKNOWN'])
+  assert.deepEqual(Object.keys(CALL_OUTCOME_META), ['BOOKED', 'RESCHEDULED', 'ANSWERED', 'MISSED', 'IN_PROGRESS', 'UNKNOWN'])
+  // a moved appointment has its own label, never the new-booking one
+  assert.equal(CALL_OUTCOME_META.RESCHEDULED.label, 'Appointment rescheduled')
+  assert.notEqual(CALL_OUTCOME_META.RESCHEDULED.label, CALL_OUTCOME_META.BOOKED.label)
   assert.equal(callReference('CA0123456789abcd'), '…abcd')
   assert.equal(callReference(null), '—')
   assert.deepEqual(presetRange(7, new Date(2026, 10, 8)), { from: '2026-11-02', to: '2026-11-08' })

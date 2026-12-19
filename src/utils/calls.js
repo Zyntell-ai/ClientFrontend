@@ -6,6 +6,7 @@
 
 export const CALL_OUTCOME_META = {
   BOOKED:      { label: 'Booked',        color: 'green',  help: 'The AI receptionist created a booking on this call.' },
+  RESCHEDULED: { label: 'Appointment rescheduled', color: 'accent', help: 'The caller moved an existing appointment on this call (no new booking).' },
   ANSWERED:    { label: 'Answered',      color: 'blue',   help: 'The call was answered (by the AI receptionist or your team).' },
   MISSED:      { label: 'Missed',        color: 'red',    help: 'The call was not answered.' },
   IN_PROGRESS: { label: 'In progress',   color: 'amber',  help: 'Exotel has not reported the end of this call yet.' },
