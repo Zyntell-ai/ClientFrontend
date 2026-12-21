@@ -13,8 +13,11 @@ import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { phoneIntegrationApi } from '../../api/index'
 import { Button, Input, Select, Modal, Alert, Card, Badge, Spinner } from '../../components/ui/index'
-import { CheckCircle2, XCircle, CircleDashed, PhoneForwarded, ExternalLink } from 'lucide-react'
+import { CheckCircle2, XCircle, CircleDashed, PhoneForwarded, ExternalLink, Unplug } from 'lucide-react'
 import toast from 'react-hot-toast'
+import {
+  DISCONNECT_CONFIRM_POINTS, DISCONNECT_ACK_LABEL, disconnectGuidance, canDisconnect, disconnectErrorMessage,
+} from '../../utils/phoneIntegrationDisconnect'
 
 const CONDITIONS = [
   { id: 'busy',        label: 'Busy',        help: 'When you are on another call or decline the call' },
@@ -228,6 +231,8 @@ export default function PhoneIntegrationTab() {
   const qc = useQueryClient()
   const [testing, setTesting] = useState(null)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+  const [disconnectAck, setDisconnectAck] = useState(false)
+  const [disconnectError, setDisconnectError] = useState(null)
   const [turnOff, setTurnOff] = useState(null)
 
   const { data: integration, isLoading, error } = useQuery({
@@ -238,10 +243,17 @@ export default function PhoneIntegrationTab() {
   })
   const refresh = () => qc.invalidateQueries({ queryKey: ['phone-integration'] })
 
+  const closeDisconnect = () => { setConfirmDisconnect(false); setDisconnectAck(false); setDisconnectError(null) }
   const disconnect = useMutation({
     mutationFn: phoneIntegrationApi.disconnect,
-    onSuccess: (r) => { setConfirmDisconnect(false); setTurnOff(r.data.data); refresh() },
-    onError: (e) => toast.error(errMsg(e, 'Could not disconnect')),
+    onSuccess: (r) => {
+      closeDisconnect()
+      setTurnOff(r.data.data)
+      toast.success(r.data.data?.alreadyDisconnected ? 'Phone integration was already disconnected' : 'Phone integration disconnected')
+      refresh()
+    },
+    // shown inside the dialog (it stays open) — nothing was changed, the business can retry
+    onError: (e) => setDisconnectError(disconnectErrorMessage(e)),
   })
 
   if (isLoading) return <div className="py-10 flex justify-center"><Spinner /></div>
@@ -253,7 +265,12 @@ export default function PhoneIntegrationTab() {
 
   const status = integration?.integrationStatus || 'not_registered'
   const ui = STATUS_UI[status] || STATUS_UI.not_registered
-  const registered = !['not_registered', 'disconnected'].includes(status)
+  const registered = canDisconnect(status)
+  // turn-off guidance: right after disconnecting, and on every later visit while the integration stays disconnected
+  // (never after a reconnection in the same session: only while the status is 'disconnected')
+  const guidance = status === 'disconnected'
+    ? disconnectGuidance(turnOff || integration, integration?.existingNumber?.devicePlatform || null)
+    : null
 
   return (
     <div className="space-y-6">
@@ -284,15 +301,33 @@ export default function PhoneIntegrationTab() {
         {status !== 'active' && registered && integration.existingNumber.verifiedAt && (
           <Alert type="warning" className="mt-4">Not fully active. Calls are only covered for the conditions marked as verified below. Test each condition after setting up forwarding.</Alert>
         )}
+        {registered && (
+          <div className="mt-4 pt-4 border-t border-violet-50 flex items-center justify-between gap-4">
+            <p className="text-xs text-slate-500">Stop using your existing number with Zyntell. Your Zyntell number stays assigned.</p>
+            <Button variant="danger" onClick={() => setConfirmDisconnect(true)}>
+              <Unplug className="w-4 h-4 mr-1.5 inline" /> Disconnect Phone Integration
+            </Button>
+          </div>
+        )}
       </Card>
 
-      {turnOff && (
+      {guidance && (
         <Card title="Switch off forwarding on your phone">
-          <Alert type="warning">{turnOff.warning}</Alert>
-          <ul className="list-disc pl-5 mt-3 text-sm space-y-1">
-            {turnOff.turnOffForwarding?.steps.map((s, i) => <li key={i}>{s.text}</li>)}
-            {turnOff.turnOffForwarding?.codes.map((c) => <li key={c.code}>Dial <strong>{c.code}</strong> ({c.condition === 'all' ? 'all forwarding' : c.condition})</li>)}
+          <Alert type="warning">{guidance.warning}</Alert>
+          {(guidance.operatorSteps.length > 0 || guidance.codes.length > 0) && (
+            <>
+              <p className="text-xs font-semibold text-slate-600 mt-4">For your operator</p>
+              <ul className="list-disc pl-5 mt-1 text-sm space-y-1">
+                {guidance.operatorSteps.map((t, i) => <li key={`s${i}`}>{t}</li>)}
+                {guidance.codes.map((c) => <li key={c.code}>Dial <strong>{c.code}</strong> ({c.condition === 'all' ? 'all forwarding' : c.condition}){c.source?.url && <> — <a className="text-violet-600 underline" href={c.source.url} target="_blank" rel="noreferrer">source</a></>}</li>)}
+              </ul>
+            </>
+          )}
+          <p className="text-xs font-semibold text-slate-600 mt-4">On your phone</p>
+          <ul className="list-disc pl-5 mt-1 text-sm space-y-1">
+            {guidance.platformSteps.map((t, i) => <li key={`p${i}`}>{t}</li>)}
           </ul>
+          <p className="text-xs text-slate-500 mt-3">To check: ask someone to call your existing number while you are on another call. If it still reaches your Zyntell number, forwarding is still on.</p>
         </Card>
       )}
 
@@ -329,19 +364,22 @@ export default function PhoneIntegrationTab() {
         </>
       )}
 
-      {registered && (
-        <div className="flex justify-end">
-          <Button variant="danger" onClick={() => setConfirmDisconnect(true)}>Disconnect integration</Button>
-        </div>
-      )}
-
       {testing && <TestModal condition={testing} onClose={() => { setTesting(null); refresh() }} onFinished={refresh} />}
-      <Modal open={confirmDisconnect} onClose={() => setConfirmDisconnect(false)} title="Disconnect phone integration?">
+      <Modal open={confirmDisconnect} onClose={closeDisconnect} title="Disconnect Phone Integration?">
         <div className="space-y-3 text-sm">
-          <p>Zyntell will stop treating your existing number as connected. Zyntell cannot change your phone's settings: forwarding stays on until you switch it off, and we will show you how.</p>
+          <ul className="list-disc pl-5 space-y-2 text-slate-700">
+            {DISCONNECT_CONFIRM_POINTS.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+          <label className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-100 cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={disconnectAck} onChange={(e) => setDisconnectAck(e.target.checked)} />
+            <span className="text-slate-700">{DISCONNECT_ACK_LABEL}</span>
+          </label>
+          {disconnectError && <Alert type="error">{disconnectError}</Alert>}
           <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => setConfirmDisconnect(false)}>Cancel</Button>
-            <Button variant="danger" onClick={() => disconnect.mutate()} loading={disconnect.isPending}>Disconnect</Button>
+            <Button variant="secondary" onClick={closeDisconnect} disabled={disconnect.isPending}>Cancel</Button>
+            <Button variant="danger" onClick={() => { setDisconnectError(null); disconnect.mutate() }} loading={disconnect.isPending} disabled={!disconnectAck || disconnect.isPending}>
+              Disconnect Phone Integration
+            </Button>
           </div>
         </div>
       </Modal>
