@@ -46,12 +46,14 @@ import DashboardLayout from '../../components/layout/DashboardLayout'
 import { Button, Input, Select, Textarea, Toggle, Modal, Alert, Card, EmptyState, Spinner, FeatureGate } from '../../components/ui/index'
 import { BOT_PERSONAS, BOT_TONES, LANGUAGES, DAY_LABELS, CATEGORY_ICONS } from '../../utils/index'
 import { hoursSaveErrorMessage } from '../../utils/workingHours'
-import { Bot, Clock, MessageSquare, Bell, Trash2, Plus, Save, MapPin, Phone, UserCircle, ShieldCheck } from 'lucide-react'
+import { Bot, Clock, MessageSquare, Bell, Trash2, Plus, Save, MapPin, Phone, UserCircle, ShieldCheck, PhoneForwarded } from 'lucide-react'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 import LocationEditor from '../../components/location/LocationEditor'
 import AccountSettings from '../../components/account/AccountSettings'
 import FaqsTab from './FaqsTab'
+import PhoneIntegrationTab from './PhoneIntegrationTab'
+import { usePlanFeatures } from '../../hooks/usePlanFeatures'
 
 // ─────────────────────────────────────────
 // CONSTANTS & CONFIG
@@ -62,6 +64,8 @@ const TABS = [
   { id: 'faqs',          label: 'FAQs / Training', icon: MessageSquare },
   { id: 'notifications', label: 'Notifications',   icon: Bell          },
   { id: 'voice',         label: 'AI Voice',        icon: Phone         },
+  // Shown only when an admin has enabled existingNumberForwarding for this business (the backend also enforces it)
+  { id: 'phone',         label: 'Phone Integration', icon: PhoneForwarded, feature: 'existingNumberForwarding' },
   { id: 'safety',        label: 'Safety',          icon: ShieldCheck   },
   { id: 'location',      label: 'Location',        icon: MapPin        },
   { id: 'account',       label: 'Account',         icon: UserCircle    },
@@ -515,6 +519,8 @@ function VoiceAITab({ settings, onSave, saving }) {
 export default function SettingsPage() {
   const { business }  = useAuthStore()
   const qc            = useQueryClient()
+  const { hasFeature } = usePlanFeatures()
+  const visibleTabs   = TABS.filter((t) => !t.feature || hasFeature(t.feature))
 
   // ─────────────────────────────────────────
   // STATE & HOOKS
@@ -550,7 +556,7 @@ export default function SettingsPage() {
         {/* ── Left column — entire div is sticky so nav + business card scroll together ── */}
         <div className="w-44 shrink-0 sticky top-0 self-start">
           <nav className="space-y-1">
-            {TABS.map(({ id, label, icon: Icon }) => (
+            {visibleTabs.map(({ id, label, icon: Icon }) => (
               <button key={id} onClick={() => setActiveTab(id)}
                 className={clsx(
                   'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-left',
@@ -592,6 +598,7 @@ export default function SettingsPage() {
               {activeTab === 'faqs'          && <FaqsTab />}
               {activeTab === 'notifications' && <NotificationsTab settings={settings} onSave={updateMutation.mutate} saving={updateMutation.isPending} />}
               {activeTab === 'voice'         && <VoiceAITab       settings={settings} onSave={updateMutation.mutate} saving={updateMutation.isPending} />}
+              {activeTab === 'phone'         && <PhoneIntegrationTab />}
               {activeTab === 'safety'        && <SafetyTab        settings={settings} />}
               {activeTab === 'location'      && <LocationEditor />}
               {activeTab === 'account'       && <AccountSettings />}
