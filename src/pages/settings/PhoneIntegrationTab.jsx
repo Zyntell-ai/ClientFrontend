@@ -135,7 +135,12 @@ function InstructionsCard({ operator, devicePlatform }) {
         {data.forwardTo && (
           <div className="p-3 rounded-lg bg-violet-50 border border-violet-100">
             <p className="text-xs text-violet-600 font-semibold uppercase tracking-wide">Forward to your Zyntell number</p>
-            <p className="text-lg font-semibold text-violet-800 tracking-wide">{data.forwardTo.tenDigit}</p>
+            {/* dial = the number exactly as it must be dialled (keeps the leading 0). Without a verified dial format the
+                full +91 number is shown instead — never a shortened 10-digit form. */}
+            <p className="text-lg font-semibold text-violet-800 tracking-wide">{data.forwardTo.dial || data.forwardTo.e164}</p>
+            {!data.forwardTo.dial && (
+              <p className="text-xs text-violet-700 mt-1">Enter it exactly as shown, including +91. If your phone does not accept it, contact Zyntell support to confirm the number before setting up forwarding.</p>
+            )}
           </div>
         )}
         <ol className="list-decimal pl-5 space-y-2 text-slate-700">
